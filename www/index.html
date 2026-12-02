@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d1624">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<title>ARM-LAB</title>
+<style>
+:root{--bg:#e9eef6;--fg:#15202e;--accent:#4fc3f7;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0b111b;--fg:#e6edf7;color-scheme:dark}}
+html,body{margin:0;background:var(--bg);color:var(--fg);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;text-align:center}
+.wrap{position:relative;display:inline-block;width:min(96vw,760px);margin-top:8px}
+canvas{width:100%;border-radius:12px;display:block;touch-action:none;box-shadow:0 2px 14px rgba(0,0,0,.35)}
+#screen{position:absolute;inset:0;background:rgba(13,22,36,.9);color:#e6edf7;border-radius:12px;padding:16px 20px;overflow:auto;text-align:left;box-sizing:border-box}
+#screen.center{text-align:center}
+h1{margin:6px 0;font-size:30px;letter-spacing:2px;color:var(--accent)}
+h2{margin:4px 0 8px;font-size:20px;color:var(--accent)}
+p{margin:6px 0;line-height:1.45}
+pre,#math{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;background:rgba(127,127,127,.18);padding:8px 10px;border-radius:8px;text-align:left;margin:6px 0;white-space:pre-wrap}
+#math{width:min(96vw,760px);box-sizing:border-box;margin:6px auto}
+button{margin:4px 6px 4px 0;padding:9px 16px;font-size:15px;border:0;border-radius:8px;background:var(--accent);color:#06121f;cursor:pointer;font-weight:600}
+button.big{display:block;width:240px;margin:10px auto;padding:12px;font-size:17px}
+button.opt{background:rgba(255,255,255,.15);color:#e6edf7}
+button:disabled{opacity:.35;cursor:not-allowed}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px;margin:10px 0}
+.grid button{margin:0;padding:12px 6px;line-height:1.3}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid rgba(255,255,255,.12)}
+#bar{display:none;margin:8px 0}
+#bar button{background:rgba(127,127,127,.3);color:var(--fg)}
+#hint{margin:4px 8px;font-size:14px;opacity:.8}
+#fab{position:absolute;top:8px;right:8px;z-index:5;background:#ffd54f;color:#222;padding:7px 12px;margin:0}
+#chat{display:none;position:absolute;right:8px;bottom:8px;width:min(330px,92%);height:340px;z-index:6;background:#16202f;color:#e6edf7;border-radius:12px;box-shadow:0 4px 20px rgba(0,0,0,.5);flex-direction:column;text-align:left}
+#chat header{padding:8px 12px;font-weight:700;display:flex;justify-content:space-between;border-bottom:1px solid rgba(255,255,255,.15)}
+#msgs{flex:1;overflow:auto;padding:8px;font-size:14px}
+.m{margin:5px 0;padding:7px 10px;border-radius:10px;max-width:88%;white-space:pre-wrap;line-height:1.4}
+.u{background:#1e88e5;margin-left:auto}.b{background:#2a3a52}
+#chips button{font-size:12px;padding:4px 8px;margin:2px;background:rgba(255,255,255,.15);color:#e6edf7}
+#chat form{display:flex;gap:4px;padding:6px}
+#chat input{flex:1;padding:8px;border-radius:8px;border:0;font-size:14px}
+#pa{padding:9px;font-size:16px;border-radius:8px;border:0;width:170px}
+#pad{display:none;justify-content:center;align-items:center;gap:8px;margin:8px 0;flex-wrap:wrap}
+#pad.on{display:flex}
+@media (pointer:fine){#pad.on{display:none}}
+#pad button{width:60px;height:52px;font-size:22px;margin:0;background:rgba(127,127,127,.35);color:var(--fg);touch-action:none;user-select:none;-webkit-user-select:none}
+#pad button#flip{width:auto;padding:0 14px;font-size:15px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<canvas id="c" width="760" height="460"></canvas>
+<div id="screen"></div>
+<button id="fab" onclick="toggleChat()">💬 Tutor</button>
+<div id="chat"><header><span>🤖 Robo-Tutor</span><span style="cursor:pointer" onclick="toggleChat()">✕</span></header><div id="msgs"></div><div id="chips"></div><form onsubmit="return send()"><input id="inp" placeholder="Ask anything about the math…" autocomplete="off"><button>Send</button></form></div>
+</div>
+<div id="bar"><button onclick="goMenu()">☰ Menu</button><button onclick="startLevel(lv,true)">↻ Restart</button><button onclick="showLesson(CFG[lv].les,true)">📖 Lesson</button></div>
+<div id="pad"><button data-k="ArrowLeft">◀</button><button data-k="ArrowRight">▶</button><button data-k="ArrowUp">▲</button><button data-k="ArrowDown">▼</button><button id="flip">⇄ Elbow</button></div>
+<div id="hint"></div>
+<div id="math"></div>
+<script>
+const c=document.getElementById('c'),x=c.getContext('2d'),W=760,H=460,B={x:380,y:420},D=Math.PI/180;
+const scr=document.getElementById('screen'),hint=document.getElementById('hint'),mathEl=document.getElementById('math'),bar=document.getElementById('bar');
+const COL=['#4fc3f7','#ffb74d','#ba68c8'];
+const LK={1:[190],2:[130,110],3:[120,100,70]},CFG=[];
+[['Unit vector I',1,0,0,3,16],['Unit vector II',1,0,0,4,11],['Unit vector III',1,0,0,5,8],
+['Forward kinematics I',2,0,1,3,16,[130,110]],['Forward kinematics II',2,0,1,4,11,[110,130]],['Forward kinematics III',2,0,1,5,8,[150,90]],
+['Inverse kinematics I',2,1,2,3,16,[130,110]],['Inverse kinematics II',2,1,2,4,11,[110,120]],['IK long arm',2,1,2,4,10,[160,120]],
+['IK obstacle I',2,1,2,3,13,[130,110],32],['IK obstacle II',2,1,2,4,11,[120,100],40],
+['3-DOF I',3,1,3,3,16],['3-DOF II',3,1,3,4,11,[120,100,70],30],['3-DOF master',3,1,3,5,9,[110,110,60],38]
+].forEach(([n,dof,ik,les,k,tol,L,or],i)=>CFG.push({n,dof,ik:!!ik,les,k,tol,L:L||LK[dof],obs:!!or,or:or||0,par:10+k*6+dof*3,first:i===0||CFG[i-1].les!==les,
+ ctl:(dof===1?'← → rotate the joint. Put the tip on each target and hold.':!ik?'← → rotate joint 1, ↑ ↓ rotate joint 2. Hit each target and hold.':dof===2?'Move the mouse or finger: the arm solves the angles. SPACE flips the elbow.':'Mouse sets the tip, ← → set gripper angle φ. SPACE flips the elbow.')+(or?' Avoid the red zone.':'')}));
+const LES=[
+{t:`Chapter 1: Angle and unit vector`,p:`A joint rotates a link of length <b>L</b> by an angle <b>θ</b>. The link direction is the unit vector u(θ) = (cos θ, sin θ), so the tip of a 1-joint arm is:`,f:`P = L · u(θ) = ( L·cos θ , L·sin θ )`,q:`L = 100 and θ = 90°. Where is the tip?`,o:[`(100, 0)`,`(0, 100)`,`(100, 100)`],a:1,h:`cos 90° = 0 and sin 90° = 1.`},
+{t:`Chapter 2: Forward kinematics (FK)`,p:`Joint 2 turns relative to link 1, so link 2 points at the absolute angle θ1+θ2. FK adds the two link vectors:`,f:`P = L1·u(θ1) + L2·u(θ1+θ2)`,q:`L1 = L2 = 100, θ1 = 0°, θ2 = 90°. Where is the tip?`,o:[`(200, 0)`,`(100, 100)`,`(0, 200)`],a:1,h:`Link 1 gives (100, 0). Link 2 points up and adds (0, 100).`},
+{t:`Chapter 3: Inverse kinematics (IK)`,p:`Now the target is given and the arm must find the angles. With d = |P|, the <b>law of cosines</b> gives θ2, then θ1. Reachable only if |L1−L2| ≤ d ≤ L1+L2. Two solutions exist: elbow up or down.`,f:`cos θ2 = (d² − L1² − L2²) / (2·L1·L2)\nθ1 = atan2(y, x) − atan2(L2·sin θ2, L1 + L2·cos θ2)`,q:`L1 = L2 = 50 and d = 100. What is θ2?`,o:[`0° (fully stretched)`,`90°`,`180°`],a:0,h:`cos θ2 = (10000 − 2500 − 2500) / 5000 = 1.`},
+{t:`Chapter 4: Gripper orientation (3 DOF)`,p:`A third joint sets the gripper angle φ, the sum of all joint angles. Step back from the tip along the gripper to get the wrist point W, then run 2-link IK on W.`,f:`φ = θ1 + θ2 + θ3\nW = P − L3 · u(φ)  → IK on W\nθ3 = φ − θ1 − θ2`,q:`θ1 = 30°, θ2 = 20°, θ3 = 10°. What is φ?`,o:[`40°`,`60°`,`30°`],a:1,h:`Add the three joint angles.`},
+{t:`Basics: Vectors and addition`,p:`A vector is an arrow with an x part and a y part, like a = (3, 2). Add vectors by adding their parts. Multiply by a number k to stretch it. A robot arm tip is just the sum of its link vectors.`,f:`a + b = (ax+bx, ay+by)\nk·a = (k·ax, k·ay)`,e:`(2, 5) + (3, −1) = (5, 4)`},
+{t:`Basics: Length and unit vectors`,p:`The length of v = (x, y) comes from Pythagoras. Dividing a vector by its length gives a unit vector (length 1) that stores only direction.`,f:`|v| = √(x² + y²)\nunit(v) = v / |v|\nangle = atan2(y, x)`,e:`v = (3, 4): |v| = 5 and unit(v) = (0.6, 0.8)`},
+{t:`Basics: Sine, cosine and radians`,p:`On the unit circle the point at angle θ is (cos θ, sin θ). Radians measure angle by arc length: 180° = π rad ≈ 3.1416.`,f:`cos 0°=1  cos 90°=0  cos 180°=−1\nsin 0°=0  sin 30°=0.5  sin 90°=1\nrad = deg · π/180`,e:`60° ≈ 1.047 rad. cos 60° = 0.5 and sin 60° ≈ 0.866`},
+{t:`Basics: Dot product and angles`,p:`The dot product multiplies matching parts and adds them. It shows how aligned two vectors are: 0 means perpendicular. It also gives the angle between them.`,f:`a·b = ax·bx + ay·by\ncos θ = (a·b) / (|a|·|b|)`,e:`(1, 0)·(0, 3) = 0, so the vectors are perpendicular (90°)`}
+];
+let S={lessons:true,speed:1,math:true,units:'deg',sound:true},P={stars:[],all:false,pr:{},xp:0};
+try{const s=JSON.parse(localStorage.getItem('armlab2')||'null');if(s){S=Object.assign(S,s.S);P=Object.assign(P,s.P)}}catch(e){}
+function save(){try{localStorage.setItem('armlab2',JSON.stringify({S,P}))}catch(e){}}
+let lv=0,links,th,targets=[],ti=0,obs=null,hits=0,fr=0,mode='menu',elbowUp=true,phiT=Math.PI/2,info=null,flash=0,m={x:0,y:200},K={},T0=0,AC=null;
+const R=(a,b)=>a+Math.random()*(b-a),f1=v=>v.toFixed(1),cl=(v,a,b)=>Math.max(a,Math.min(b,v));
+const dg=v=>S.units==='deg'?f1(v/D)+'°':v.toFixed(2)+' rad';
+const nd=a=>{a%=2*Math.PI;return a>Math.PI?a-2*Math.PI:a<-Math.PI?a+2*Math.PI:a};
+const lerpA=(a,b,k)=>a+nd(b-a)*k;
+const unlocked=i=>P.all||i===0||P.stars[i-1]>0;
+function beep(f){if(!S.sound)return;try{AC=AC||new AudioContext();const o=AC.createOscillator(),g=AC.createGain();o.frequency.value=f;g.gain.value=.08;o.connect(g);g.connect(AC.destination);o.start();o.stop(AC.currentTime+.12)}catch(e){}}
+function setScr(html,center){scr.style.display='block';scr.className=center?'center':'';scr.innerHTML=html;bar.style.display='none';mathEl.style.display='none';hint.textContent='';pad.classList.remove('on')}
+function goMenu(){
+  mode='menu';
+  setScr(`<h1>🤖 ARM-LAB</h1><p style="text-align:center;opacity:.8">Learn kinematics and inverse kinematics by controlling a robot arm</p>
+  <button class="big" onclick="playNext()">▶ Play</button><button class="big opt" onclick="showLevels()">📋 Levels</button><button class="big opt" onclick="showLessons()">📚 Lessons</button><button class="big opt" onclick="showPractice()">✏️ Practice</button><button class="big opt" onclick="showSettings()">⚙ Settings</button><button class="big opt" onclick="toggleChat(1)">💬 Ask the Robo-Tutor</button>`,1);
+}
+function playNext(){let i=CFG.findIndex((_,k)=>!P.stars[k]);if(i<0)i=0;startOrLesson(i)}
+function showLevels(){
+  mode='levels';
+  setScr(`<h2>Choose a level</h2><div class="grid">${CFG.map((l,i)=>`<button class="${unlocked(i)?'':'opt'}" ${unlocked(i)?'':'disabled'} onclick="startOrLesson(${i})">${i+1}. ${l.n}<br>${unlocked(i)?'⭐'.repeat(P.stars[i]||0)+'☆'.repeat(3-(P.stars[i]||0)):'🔒'}<br><small>${l.dof} DOF · ${l.ik?'IK':'FK'}</small></button>`).join('')}</div><button class="opt" onclick="goMenu()">← Back</button>`);
+}
+function showSettings(){
+  mode='settings';
+  const row=(l,k,v)=>`<div class="row"><span>${l}</span><button class="opt" onclick="tog('${k}')">${v}</button></div>`;
+  setScr(`<h2>Settings</h2>${row('Show lessons before levels','lessons',S.lessons?'On':'Off')}${row('Arm speed (FK levels)','speed',['Slow','Normal','Fast'][[.6,1,1.5].indexOf(S.speed)])}${row('Live math panel','math',S.math?'On':'Off')}${row('Angle units','units',S.units==='deg'?'Degrees':'Radians')}${row('Sound','sound',S.sound?'On':'Off')}${row('Unlock all levels','all',P.all?'On':'Off')}
+  <div class="row"><span>Progress</span><button class="opt" onclick="P.stars=[];P.pr={};P.xp=0;save();showSettings()">Reset</button></div><br><button class="opt" onclick="goMenu()">← Back</button>`);
+}
+function tog(k){
+  if(k==='speed')S.speed=S.speed===.6?1:S.speed===1?1.5:.6;
+  else if(k==='units')S.units=S.units==='deg'?'rad':'deg';
+  else if(k==='all')P.all=!P.all;else S[k]=!S[k];
+  save();showSettings();
+}
+function startOrLesson(i){S.lessons&&CFG[i].first?showLesson(CFG[i].les,false,i):startLevel(i)}
+function showLesson(j,review,i){
+  const L=LES[j];if(review&&mode==='play')mode='paused';mode=review?'paused':'lesson';
+  const back=review?`<button onclick="resume()">▶ Back to level</button>`:'';
+  setScr(`<h2>${L.t}</h2><p>${L.p}</p><pre>${L.f}</pre>`+(review?back:`<p><b>Quick check:</b> ${L.q}</p><div>${L.o.map((o,k)=>`<button class="opt" onclick="ans(${j},${k},${i})">${o}</button>`).join('')}</div><div id="fb" style="font-weight:600;min-height:22px"></div><div id="nx"></div><br><button class="opt" onclick="showLevels()">← Levels</button>`));
+}
+function ans(j,k,i){
+  const fb=document.getElementById('fb');
+  if(k===LES[j].a){fb.textContent='✅ Correct!';fb.style.color='#66bb6a';document.getElementById('nx').innerHTML=`<button onclick="startLevel(${i})">Start level ${i+1} ▶</button>`}
+  else{fb.textContent='❌ Not quite. Hint: '+LES[j].h;fb.style.color='#ef5350'}
+}
+function resume(){scr.style.display='none';bar.style.display='block';mathEl.style.display=S.math?'block':'none';hint.textContent=CFG[lv].ctl;pad.classList.add('on');mode='play'}
+function startLevel(i,quick){
+  lv=i;const cf=CFG[i];links=cf.L;hits=0;fr=0;ti=0;obs=null;elbowUp=true;phiT=Math.PI/2;info=null;flash=0;
+  th=[90*D,-30*D,0].slice(0,cf.dof);
+  targets=[];const l=links;
+  for(let k=0;k<cf.k;k++){
+    let t,n=0;
+    do{n++;
+      if(cf.dof===1){const a=R(20,160)*D;t={x:l[0]*Math.cos(a),y:l[0]*Math.sin(a)}}
+      else if(cf.ik&&cf.dof===2){const d=R(Math.abs(l[0]-l[1])+25,l[0]+l[1]-20),a=R(15,165)*D;t={x:d*Math.cos(a),y:d*Math.sin(a)}}
+      else{const a=R(30,150)*D,b=R(-90,90)*D,e=cf.dof===3?R(-60,60)*D:0,A=a+b,Q=A+e;
+        t={x:l[0]*Math.cos(a)+l[1]*Math.cos(A)+(l[2]?l[2]*Math.cos(Q):0),y:l[0]*Math.sin(a)+l[1]*Math.sin(A)+(l[2]?l[2]*Math.sin(Q):0),phi:Q}}
+    }while(n<60&&(t.y<25||targets.some(o=>Math.hypot(o.x-t.x,o.y-t.y)<70)));
+    t.prog=0;targets.push(t);
+  }
+  if(cf.obs){let o,n=0;do{n++;const d=R(120,l[0]+l[1]-40),a=R(25,155)*D;o={x:d*Math.cos(a),y:d*Math.sin(a),r:cf.or}}while(n<80&&targets.some(t=>Math.hypot(t.x-o.x,t.y-o.y)<85));obs=o}
+  resume();
+}
+function pts(lk,tt){let a=0,p=[{x:0,y:0}];tt.forEach((t,i)=>{a+=t;p.push({x:p[i].x+lk[i]*Math.cos(a),y:p[i].y+lk[i]*Math.sin(a)})});return{p,phi:a}}
+function ik2(px,py,l1,l2,up){
+  const d=Math.hypot(px,py),lo=Math.abs(l1-l2)+.5,hi=l1+l2-.5,reach=d>=lo&&d<=hi,dd=cl(d,lo,hi),k=d>0?dd/d:1;px*=k;py*=k;
+  const c2=cl((dd*dd-l1*l1-l2*l2)/(2*l1*l2),-1,1),t2=(up?-1:1)*Math.acos(c2);
+  return{t1:Math.atan2(py,px)-Math.atan2(l2*Math.sin(t2),l1+l2*Math.cos(t2)),t2,c2,d,reach};
+}
+function update(){
+  fr++;const cf=CFG[lv],sp=.03*S.speed;
+  if(!cf.ik){
+    if(K.ArrowLeft)th[0]+=sp;if(K.ArrowRight)th[0]-=sp;
+    if(cf.dof===2){if(K.ArrowUp)th[1]+=sp;if(K.ArrowDown)th[1]-=sp}
+    th[0]=cl(th[0],0,Math.PI);if(cf.dof===2)th[1]=cl(th[1],-2.6,2.6);
+  }else{
+    let tx=m.x,ty=m.y;
+    if(cf.dof===3){if(K.ArrowLeft||K.a)phiT+=.03;if(K.ArrowRight||K.d)phiT-=.03;phiT=nd(phiT);tx-=links[2]*Math.cos(phiT);ty-=links[2]*Math.sin(phiT)}
+    const s=ik2(tx,ty,links[0],links[1],elbowUp);info=s;
+    th[0]=lerpA(th[0],s.t1,.25);th[1]=lerpA(th[1],s.t2,.25);
+    if(cf.dof===3)th[2]=lerpA(th[2],phiT-th[0]-th[1],.25);
+  }
+  const {p,phi}=pts(links,th),tip=p[p.length-1],T=targets[ti];
+  const ok=Math.hypot(tip.x-T.x,tip.y-T.y)<cf.tol&&(cf.dof<3||Math.abs(nd(phi-T.phi))<9*D);
+  if(obs&&Math.hypot(tip.x-obs.x,tip.y-obs.y)<obs.r){T.prog=0;if(flash<=0){hits++;beep(150)}flash=20}
+  T.prog=ok?T.prog+1:Math.max(0,T.prog-2);
+  if(flash>0)flash--;
+  if(T.prog>=30){beep(660);ti++;if(ti>=targets.length)return finish()}
+  if(S.math)updMath(p,phi);
+}
+function updMath(p,phi){
+  const t=th,l=links,tip=p[p.length-1],cf=CFG[lv];let s='';
+  if(cf.dof===1)s=`θ = ${dg(t[0])}\nP = L·(cos θ, sin θ) = ${l[0]}·(${Math.cos(t[0]).toFixed(3)}, ${Math.sin(t[0]).toFixed(3)}) = (${f1(tip.x)}, ${f1(tip.y)})`;
+  else if(!cf.ik)s=`θ1 = ${dg(t[0])}   θ2 = ${dg(t[1])}\nL1·u(θ1)    = (${f1(p[1].x)}, ${f1(p[1].y)})\nL2·u(θ1+θ2) = (${f1(tip.x-p[1].x)}, ${f1(tip.y-p[1].y)})\nP = sum     = (${f1(tip.x)}, ${f1(tip.y)})`;
+  else if(cf.dof===2&&info)s=`d = |P| = ${f1(info.d)}   reach ${f1(Math.abs(l[0]-l[1]))} ≤ d ≤ ${l[0]+l[1]}  ${info.reach?'✔':'✘ OUT OF REACH'}\ncos θ2 = ${info.c2.toFixed(3)} → θ2 = ${dg(info.t2)} (${elbowUp?'elbow up':'elbow down'})\nθ1 = ${dg(info.t1)}`;
+  else if(info)s=`φ = θ1+θ2+θ3 = ${dg(phi)} (wanted ${dg(targets[ti].phi)})\nW = P − L3·u(φ) = (${f1(tip.x-l[2]*Math.cos(phi))}, ${f1(tip.y-l[2]*Math.sin(phi))})\nIK on W: d = ${f1(info.d)}, θ1 = ${dg(th[0])}, θ2 = ${dg(th[1])}, θ3 = ${dg(th[2])}`;
+  mathEl.textContent=s;
+}
+function finish(){
+  mode='done';const tm=fr/60;let s=3;if(hits>0)s--;if(tm>CFG[lv].par)s--;s=Math.max(1,s);
+  P.stars[lv]=Math.max(P.stars[lv]||0,s);save();beep(880);
+  setScr(`<h2>✅ Level ${lv+1} complete!</h2><p style="font-size:26px">${'⭐'.repeat(s)}${'☆'.repeat(3-s)}</p><p>Time ${f1(tm)} s (par ${CFG[lv].par} s) · Collisions ${hits}</p>
+  ${lv<CFG.length-1?`<button onclick="startOrLesson(${lv+1})">Next level ▶</button>`:'<p>🏆 You finished every level!</p>'}<button class="opt" onclick="startOrLesson(${lv})">Retry</button><button class="opt" onclick="showLevels()">Levels</button>`,0);
+}
+const S2=p=>[B.x+p.x,B.y-p.y];
+function draw(){
+  const pl=mode==='play'||mode==='paused'||mode==='done'&&false;
+  const lk=pl?links:[130,110],tt=pl?th:[1.2+.5*Math.sin(Date.now()/900),-.7+.5*Math.sin(Date.now()/1300)];
+  x.fillStyle='#0d1624';x.fillRect(0,0,W,H);
+  x.strokeStyle='rgba(120,170,255,.08)';x.lineWidth=1;
+  for(let i=0;i<W;i+=40){x.beginPath();x.moveTo(i,0);x.lineTo(i,H);x.stroke()}
+  for(let j=0;j<H;j+=40){x.beginPath();x.moveTo(0,j);x.lineTo(W,j);x.stroke()}
+  x.fillStyle='#1b2a40';x.fillRect(0,B.y,W,H-B.y);
+  const cf=pl?CFG[lv]:null;
+  if(cf&&cf.ik&&cf.dof===2){x.strokeStyle='rgba(79,195,247,.35)';x.setLineDash([6,6]);x.beginPath();x.arc(B.x,B.y,lk[0]+lk[1],Math.PI,0);x.stroke();x.beginPath();x.arc(B.x,B.y,Math.abs(lk[0]-lk[1]),Math.PI,0);x.stroke();x.setLineDash([])}
+  if(pl&&obs){const[a,b]=S2(obs);x.fillStyle=flash>0?'rgba(255,50,50,.7)':'rgba(255,60,60,.3)';x.beginPath();x.arc(a,b,obs.r,0,7);x.fill();x.fillStyle='#fff';x.font='12px system-ui';x.textAlign='center';x.fillText('DANGER',a,b+4)}
+  if(pl)targets.forEach((t,i)=>{
+    const[a,b]=S2(t);x.lineWidth=3;
+    if(i<ti){x.strokeStyle='#43a047';x.beginPath();x.arc(a,b,10,0,7);x.stroke();return}
+    x.strokeStyle=i===ti?'#ffd54f':'rgba(255,255,255,.25)';x.beginPath();x.arc(a,b,14,0,7);x.stroke();
+    if(i===ti){x.strokeStyle='#76ff03';x.beginPath();x.arc(a,b,20,-Math.PI/2,-Math.PI/2+2*Math.PI*t.prog/30);x.stroke();
+      if(cf.dof===3){const e=[a+40*Math.cos(t.phi),b-40*Math.sin(t.phi)];x.strokeStyle='#ffd54f';x.beginPath();x.moveTo(a,b);x.lineTo(...e);x.stroke();x.fillStyle='#ffd54f';x.beginPath();x.arc(e[0],e[1],4,0,7);x.fill()}}
+  });
+  const {p,phi}=pts(lk,tt),tp=p[p.length-1];
+  if(lk.length>1){x.setLineDash([4,5]);x.strokeStyle='rgba(255,255,255,.4)';x.lineWidth=1.5;x.beginPath();x.moveTo(B.x,B.y);x.lineTo(...S2(tp));x.stroke();x.setLineDash([])}
+  x.fillStyle='#37474f';x.beginPath();x.moveTo(B.x-45,B.y);x.lineTo(B.x-28,B.y-24);x.lineTo(B.x+28,B.y-24);x.lineTo(B.x+45,B.y);x.fill();
+  x.lineCap='round';
+  for(let i=0;i<lk.length;i++){x.strokeStyle=COL[i];x.lineWidth=14;x.beginPath();x.moveTo(...S2(p[i]));x.lineTo(...S2(p[i+1]));x.stroke()}
+  p.slice(0,-1).forEach(q=>{const[a,b]=S2(q);x.fillStyle='#e0e6f0';x.beginPath();x.arc(a,b,9,0,7);x.fill();x.fillStyle='#263238';x.beginPath();x.arc(a,b,3,0,7);x.fill()});
+  const[gx,gy]=S2(tp);x.save();x.translate(gx,gy);x.rotate(-phi);x.strokeStyle='#eceff1';x.lineWidth=4;x.beginPath();x.moveTo(0,-9);x.lineTo(0,9);x.moveTo(0,-9);x.lineTo(14,-7);x.moveTo(0,9);x.lineTo(14,7);x.stroke();x.restore();
+  if(cf&&cf.ik){const[mx,my]=S2(m);x.strokeStyle=info&&!info.reach?'#ff5252':'rgba(255,255,255,.5)';x.lineWidth=1.5;x.beginPath();x.arc(mx,my,6,0,7);x.stroke();
+    if(info&&!info.reach){x.fillStyle='#ff5252';x.font='bold 14px system-ui';x.textAlign='left';x.fillText('OUT OF REACH',mx+10,my-8)}}
+  if(pl){x.fillStyle='#cfd8dc';x.font='14px system-ui';x.textAlign='left';x.fillText(`Level ${lv+1}: ${cf.n}   Target ${Math.min(ti+1,targets.length)}/${targets.length}   ${f1(fr/60)}s   Collisions ${hits}`,12,22)}
+}
+function loop(){if(mode==='play')update();draw();requestAnimationFrame(loop)}
+addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;K[e.key]=true;if(e.key.startsWith('Arrow')||e.key===' ')e.preventDefault();if(e.key===' '&&mode==='play')elbowUp=!elbowUp});
+addEventListener('keyup',e=>K[e.key]=false);
+const pad=document.getElementById('pad');
+pad.querySelectorAll('button[data-k]').forEach(b=>{const k=b.dataset.k;b.addEventListener('pointerdown',e=>{e.preventDefault();K[k]=true});['pointerup','pointerleave','pointercancel'].forEach(t=>b.addEventListener(t,()=>{K[k]=false}))});
+document.getElementById('flip').onclick=()=>{if(mode==='play')elbowUp=!elbowUp};
+function mp(e){const r=c.getBoundingClientRect();m.x=(e.clientX-r.left)*W/r.width-B.x;m.y=B.y-(e.clientY-r.top)*H/r.height}
+c.addEventListener('pointermove',mp);c.addEventListener('pointerdown',mp);
+
+/* ---------- Lessons and unlimited practice ---------- */
+const ri=(a,b)=>Math.round(R(a,b)),pk=a=>a[Math.floor(Math.random()*a.length)],rd=(v,n=1)=>+v.toFixed(n),fv=v=>`(${v[0]}, ${v[1]})`,AN=[30,45,60,90,120,135,150],ORD=[4,5,6,7,0,1,2,3];
+const GEN={
+4(){const a=[ri(-9,9),ri(-9,9)],b=[ri(-9,9),ri(-9,9)],k=ri(2,5),t=ri(0,2);
+ if(t===0)return{q:`a = ${fv(a)}, b = ${fv(b)}. Find a + b.`,a:[a[0]+b[0],a[1]+b[1]],f:'x, y',e:`Add the parts: (${a[0]}+${b[0]}, ${a[1]}+${b[1]}).`};
+ if(t===1)return{q:`a = ${fv(a)}, b = ${fv(b)}. Find a − b.`,a:[a[0]-b[0],a[1]-b[1]],f:'x, y',e:`Subtract the parts: (${a[0]}−${b[0]}, ${a[1]}−${b[1]}).`};
+ return{q:`a = ${fv(a)}. Find ${k}·a.`,a:[k*a[0],k*a[1]],f:'x, y',e:`Multiply each part by ${k}.`}},
+5(){const k=ri(1,4),t=ri(0,2),x=ri(2,9),y=ri(2,9);
+ if(t===0)return{q:`Length of v = (${3*k}, ${4*k})?`,a:[5*k],f:'one number',e:`√(${3*k}² + ${4*k}²) = √${25*k*k} = ${5*k}.`};
+ if(t===1)return{q:`Unit vector of v = (${3*k}, ${4*k}) (decimals)?`,a:[.6,.8],f:'x, y',tol:.02,e:`Divide by the length ${5*k}: (0.6, 0.8).`};
+ return{q:`Length of v = (${x}, ${y}), 1 decimal?`,a:[rd(Math.hypot(x,y))],tol:.06,f:'one number',e:`√(${x}² + ${y}²) = √${x*x+y*y} ≈ ${rd(Math.hypot(x,y))}.`}},
+6(){const t=ri(0,2),a=pk(AN),fn=pk(['cos','sin']),r=rd(a*D,2);
+ if(t===0)return{q:`${fn} ${a}° = ? (3 decimals)`,a:[rd(Math[fn](a*D),3)],tol:.01,f:'one number',e:`On the unit circle ${fn} ${a}° ≈ ${rd(Math[fn](a*D),3)}.`};
+ if(t===1)return{q:`Convert ${a}° to radians (3 decimals).`,a:[rd(a*D,3)],tol:.01,f:'one number',e:`rad = ${a}·π/180 ≈ ${rd(a*D,3)}.`};
+ return{q:`Convert ${r} rad to degrees (nearest degree).`,a:[a],tol:1.5,f:'one number',e:`deg = rad·180/π ≈ ${a}°.`}},
+7(){const a=[ri(-6,6),ri(-6,6)],b=[ri(-6,6),ri(-6,6)],x=ri(2,8),y=ri(2,8);
+ if(Math.random()<.5)return{q:`a = ${fv(a)}, b = ${fv(b)}. Find a·b.`,a:[a[0]*b[0]+a[1]*b[1]],f:'one number',e:`${a[0]}·${b[0]} + ${a[1]}·${b[1]} = ${a[0]*b[0]+a[1]*b[1]}.`};
+ return{q:`Angle between (1, 0) and (${x}, ${y}) in degrees (1 decimal)?`,a:[rd(Math.atan2(y,x)/D)],tol:1,f:'one number',e:`atan2(${y}, ${x}) ≈ ${rd(Math.atan2(y,x)/D)}°.`}},
+0(){const L=ri(4,12)*10,a=pk(AN),p=[L*Math.cos(a*D),L*Math.sin(a*D)].map(v=>rd(v));
+ return{q:`1-link arm, L = ${L}, θ = ${a}°. Tip P = ? (1 decimal)`,a:p,tol:.2,f:'x, y',e:`P = L·(cos θ, sin θ) = ${L}·(${rd(Math.cos(a*D),3)}, ${rd(Math.sin(a*D),3)}) = ${fv(p)}.`}},
+1(){const l1=pk([50,60,80,100]),l2=pk([40,50,70]),a=pk(AN),b=pk([-90,-60,-45,45,60,90]),c=Math.cos,s=Math.sin,x=l1*c(a*D)+l2*c((a+b)*D),y=l1*s(a*D)+l2*s((a+b)*D);
+ return{q:`2-link arm: L1 = ${l1}, L2 = ${l2}, θ1 = ${a}°, θ2 = ${b}°. Tip P = ? (1 decimal)`,a:[rd(x),rd(y)],tol:.3,f:'x, y',e:`θ1+θ2 = ${a+b}°.\nL1 part = (${rd(l1*c(a*D))}, ${rd(l1*s(a*D))}), L2 part = (${rd(l2*c((a+b)*D))}, ${rd(l2*s((a+b)*D))}).\nSum P = (${rd(x)}, ${rd(y)}).`}},
+2(){const l1=pk([60,80,100]),l2=pk([40,60,80]),t=ri(0,2),d=ri(Math.abs(l1-l2)+10,l1+l2-10),c=(d*d-l1*l1-l2*l2)/(2*l1*l2),e=ri(5,l1+l2+60),ok=e>=Math.abs(l1-l2)&&e<=l1+l2;
+ if(t===0)return{q:`L1 = ${l1}, L2 = ${l2}, target distance d = ${d}. cos θ2 = ? (3 decimals)`,a:[rd(c,3)],tol:.01,f:'one number',e:`cos θ2 = (d² − L1² − L2²)/(2·L1·L2) = (${d*d} − ${l1*l1} − ${l2*l2}) / ${2*l1*l2} ≈ ${rd(c,3)}.`};
+ if(t===1)return{q:`L1 = ${l1}, L2 = ${l2}, d = ${d}. Find θ2 (elbow down, positive) in degrees (1 decimal).`,a:[rd(Math.acos(c)/D)],tol:1,f:'one number',e:`θ2 = acos(${rd(c,3)}) ≈ ${rd(Math.acos(c)/D)}°.`};
+ return{q:`L1 = ${l1}, L2 = ${l2}. Is a target at distance ${e} reachable? Type 1 for yes, 0 for no.`,a:[ok?1:0],tol:.1,f:'1 or 0',e:`Reachable if ${Math.abs(l1-l2)} ≤ d ≤ ${l1+l2}. Here d = ${e}, so ${ok?'yes':'no'}.`}},
+3(){const a=ri(1,5)*10,b=ri(-3,3)*10,e=ri(-3,3)*10,L3=ri(3,8)*10,ph=pk(AN),Q=[ri(5,15)*10,ri(5,15)*10],W=[Q[0]-L3*Math.cos(ph*D),Q[1]-L3*Math.sin(ph*D)].map(v=>rd(v));
+ if(Math.random()<.5)return{q:`θ1 = ${a}°, θ2 = ${b}°, θ3 = ${e}°. Gripper angle φ = ?`,a:[a+b+e],tol:.5,f:'degrees',e:`φ = θ1 + θ2 + θ3 = ${a+b+e}°.`};
+ return{q:`Tip P = ${fv(Q)}, L3 = ${L3}, φ = ${ph}°. Wrist point W = P − L3·u(φ) = ? (1 decimal)`,a:W,tol:.3,f:'x, y',e:`u(φ) = (${rd(Math.cos(ph*D),3)}, ${rd(Math.sin(ph*D),3)}), so W = ${fv(W)}.`}}
+};
+let PQ=null,PT=0,streak=0;
+const tn=j=>LES[j].t.replace(/^[^:]*: /,'');
+function showLessons(){mode='lessons';setScr(`<h2>Lessons</h2><div class="grid">${ORD.map((j,i)=>`<button onclick="viewLesson(${j})">${i+1}. ${tn(j)}</button>`).join('')}</div><button class="opt" onclick="goMenu()">← Back</button>`)}
+function viewLesson(j){const L=LES[j];setScr(`<h2>${L.t}</h2><p>${L.p}</p><pre>${L.f}</pre>${L.e?`<p><b>Example:</b> ${L.e}</p>`:''}<button onclick="startPractice(${j})">✏️ Practice this</button><button class="opt" onclick="showLessons()">← Lessons</button>`)}
+function showPractice(){mode='practice';PQ=null;setScr(`<h2>Practice · ${P.xp} XP</h2><p>Random problems, unlimited. Pick a topic.</p><div class="grid">${ORD.map(j=>{const s=P.pr[j]||{ok:0,tot:0};return `<button onclick="startPractice(${j})">${tn(j)}<br><small>${s.ok}/${s.tot} correct</small></button>`}).join('')}</div><button class="opt" onclick="goMenu()">← Back</button>`)}
+function startPractice(j){PT=j;streak=0;nextQ()}
+function nextQ(){PQ=GEN[PT]();mode='practice';setScr(`<h2>${tn(PT)}</h2><p style="opacity:.7">${P.xp} XP · streak ${streak}</p><p style="font-size:17px;white-space:pre-wrap">${PQ.q}</p><input id="pa" placeholder="${PQ.f}" autocomplete="off" onkeydown="if(event.key==='Enter')chk()"> <button id="ck" onclick="chk()">Check</button><div id="pf" style="margin:8px 0;white-space:pre-wrap"></div><button class="opt" onclick="showPractice()">← Topics</button><button class="opt" onclick="askWhy()">💬 Explain</button>`)}
+function chk(){
+  const ck=document.getElementById('ck');if(!ck||ck.disabled)return;
+  const v=(document.getElementById('pa').value.replace(/−/g,'-').match(/-?\d*\.?\d+/g)||[]).map(Number),tol=PQ.tol||.2;
+  const ok=v.length===PQ.a.length&&PQ.a.every((a,i)=>Math.abs(a-v[i])<=tol),s=P.pr[PT]=P.pr[PT]||{ok:0,tot:0};
+  s.tot++;if(ok){s.ok++;P.xp+=10;streak++;beep(660)}else{streak=0;beep(150)}
+  save();ck.disabled=true;
+  document.getElementById('pf').innerHTML=`<b style="color:${ok?'#66bb6a':'#ef5350'}">${ok?'✅ Correct! +10 XP':'❌ Not quite. Answer: '+PQ.a.join(', ')}</b>\n${PQ.e}<br><button onclick="nextQ()">Next ▶</button>`;
+}
+function askWhy(){toggleChat(1);ask('Explain step by step how to solve: '+PQ.q)}
+/* ---------- Robo-Tutor (rule-based, works offline) ---------- */
+const msgs=document.getElementById('msgs'),chat=document.getElementById('chat'),inp=document.getElementById('inp');
+const CH=['What is L?','What is cos 0?','What is θ?','Explain this level','What is IK?','Why OUT OF REACH?'];
+document.getElementById('chips').innerHTML=CH.map(q=>`<button type="button" onclick="ask('${q}')">${q}</button>`).join('');
+function toggleChat(open){chat.style.display=(open||chat.style.display!=='flex')?'flex':'none';if(chat.style.display==='flex'&&!msgs.children.length)say('Hi! I am the Robo-Tutor. Ask me anything about this exercise or the math behind it: trig, vectors, radians, IK steps, why the arm moves like that, or ask for a worked example.','b')}
+function say(t,w){const d=document.createElement('div');d.className='m '+w;d.textContent=t;msgs.appendChild(d);msgs.scrollTop=msgs.scrollHeight;return d}
+function send(){const v=inp.value.trim();if(v)ask(v);inp.value='';return false}
+let samp,hist=[],busy=false,warned=false;
+async function getSamp(){if(samp!==undefined)return samp;try{samp=(typeof claude!=='undefined')?await claude.use('sample'):null}catch(e){samp=null}return samp}
+function gameCtx(){
+  if(mode==='practice'&&PQ)return `The student is doing a practice problem: ${PQ.q}`;
+  if(mode!=='play'&&mode!=='paused')return 'The student is in the app menus, not inside a level.';
+  const cf=CFG[lv],T=targets[ti],{p,phi}=pts(links,th),tip=p[p.length-1];
+  return `Level ${lv+1} "${cf.n}" (${cf.dof} DOF, ${cf.ik?'inverse kinematics, mouse sets the target':'forward kinematics, keys set joint angles'}). Controls: ${cf.ctl}\nLink lengths: ${links.map((v,i)=>'L'+(i+1)+'='+v).join(', ')} (pixels). Current joint angles: ${th.map((v,i)=>'θ'+(i+1)+'='+dg(v)).join(', ')}. Tip P=(${f1(tip.x)}, ${f1(tip.y)}), gripper angle φ=${dg(phi)}.\nCurrent target: (${f1(T.x)}, ${f1(T.y)})${T.phi!==undefined&&cf.dof===3?', required φ='+dg(T.phi):''}. Target distance from base d=${f1(Math.hypot(T.x,T.y))}. Elbow: ${elbowUp?'up':'down'}. Collisions so far: ${hits}. Lesson formula for this level: ${LES[cf.les].f.replace(/\n/g,' ; ')}`;
+}
+async function ask(q){
+  say(q,'u');if(busy)return;busy=true;
+  const d=say('…','b');let out=null;
+  try{
+    const sm=await getSamp();
+    if(sm){
+      const t=trig(q),h=hist.slice(-6).map(([a,b])=>`Student: ${a}\nTutor: ${b}`).join('\n');
+      const pr=`You are Robo-Tutor inside ARM-LAB, a game that teaches forward and inverse kinematics of planar robot arms. Conventions: base at the origin, angles counter-clockwise from the +x axis, θ1 is absolute, θ2 and θ3 are relative to the previous link, link lengths L1, L2, L3, tip position P, d=|P|, gripper angle φ=θ1+θ2+θ3, IK by the law of cosines (cos θ2=(d²−L1²−L2²)/(2·L1·L2), elbow up means θ2<0, elbow down θ2>0, θ1=atan2(y,x)−atan2(L2·sin θ2, L1+L2·cos θ2)), 3-DOF wrist point W=P−L3·u(φ).\nAnswer ANY question the student asks about the exercise, the math behind it (trigonometry, vectors, radians, triangles, atan2, geometry) or robotics in general, like a friendly tutor. Use simple words and a tiny example. Keep it under 90 words, plain text, no markdown. If they ask for a calculation, show the numbers. Give hints before full solutions unless they ask for the answer. If the question is unrelated to math, robotics or the game, kindly steer back.\n\nGame state: ${gameCtx()}${t?'\nVerified calculation for the question: '+t.split('\n')[0]:''}\n\nConversation so far:\n${h||'(none)'}\n\nStudent: ${q}\nTutor:`;
+      const r=await sm(pr,{onText:({text})=>{d.textContent=text;msgs.scrollTop=msgs.scrollHeight},cache:false,modelTier:'quick'});
+      out=(r&&r.text||'').trim();
+    }
+  }catch(e){if(e&&(e.code==='not_granted'||e.code==='rate_limited'))samp=null}
+  if(!out){d.textContent=reply(q)+(warned?'':'\n\n(Smart AI mode is not available here, so I answered from my built-in notes.)');warned=true}
+  else{d.textContent=out;hist.push([q,out])}
+  msgs.scrollTop=msgs.scrollHeight;busy=false;
+}
+function trig(q){
+  const r=q.match(/\b(cos|sin|tan)(?:ine|e|gent)?\s*(?:of\s*)?\(?\s*(-?\d+(?:\.\d+)?)\s*(°|deg\w*|rad\w*)?\s*\)?/i);if(!r)return null;
+  const fn=r[1].toLowerCase(),n=parseFloat(r[2]),rad=/rad/i.test(r[3]||''),a=rad?n:n*D;let v=Math[fn](a);
+  if(Math.abs(v)<1e-10)v=0;if(Math.abs(v)>1e6)return `tan ${n}° is undefined (the x-part is 0, and you cannot divide by 0).`;
+  const u=rad?' rad':'°',why={cos:`cos θ is the x-part of the unit vector u(θ). It tells how far the link points to the right.`,sin:`sin θ is the y-part of the unit vector u(θ). It tells how far the link points up.`,tan:`tan θ = sin θ / cos θ is the slope of the link direction.`}[fn];
+  return `${fn} ${n}${u} = ${+v.toFixed(4)}\n${why}\nIn the game: a link of length L at ${n}${u} has its tip at (L·cos θ, L·sin θ).`;
+}
+function ctx(){if(mode!=='play'&&mode!=='paused')return'';const cf=CFG[lv];return `\nRight now (level ${lv+1}): ${links.map((v,i)=>`L${links.length>1?i+1:''} = ${v}`).join(', ')}.`}
+const KB=[
+[/law of cos|cosine rule/,`The law of cosines links the sides of a triangle: c² = a² + b² − 2ab·cos C. In IK the triangle has sides L1, L2 and d. Solving it gives cos θ2 = (d² − L1² − L2²) / (2·L1·L2).`],
+[/atan2/,`atan2(y, x) returns the angle of the point (x, y) in the correct quadrant. In IK, atan2(y, x) is the direction from the base to the target. θ1 = atan2(y, x) − atan2(L2·sin θ2, L1 + L2·cos θ2).`],
+[/elbow/,`A 2-link arm usually has two IK solutions for one target: elbow up (θ2 < 0) and elbow down (θ2 > 0). Press SPACE in IK levels to flip it, for example to avoid the red zone.`],
+[/reach|workspace|out of/,`A target is reachable only if |L1 − L2| ≤ d ≤ L1 + L2, where d is its distance from the base. Too far: the arm cannot stretch enough. Too close: it cannot fold enough. The dashed circles show these limits.`],
+[/wrist/,`The wrist point W is where link 2 ends, just before the gripper. W = P − L3·u(φ). You first solve a 2-link IK for W, then θ3 = φ − θ1 − θ2.`],
+[/phi|φ|gripper|orientation|approach/,`φ is the gripper angle: φ = θ1 + θ2 + θ3 (the sum of all joint angles). In level 5 you must match both the target position and the arrow direction.`],
+[/dof|degree.* of freedom/,`DOF (degrees of freedom) = number of independent joints. 1 DOF moves on a circle, 2 DOF reaches an area, 3 DOF also controls the gripper angle.`],
+[/inverse|\bik\b/,`Inverse kinematics (IK): you know the target position P and must find the joint angles. It is the opposite of FK. Use d = |P|, the law of cosines for θ2, then atan2 for θ1.`],
+[/forward|\bfk\b|kinematic/,`Forward kinematics (FK): you know the joint angles and compute the tip position by adding the link vectors: P = L1·u(θ1) + L2·u(θ1+θ2).`],
+[/unit vector|u\(/,`A unit vector has length 1. u(θ) = (cos θ, sin θ) points in the direction θ. Multiply it by L to get a link of length L: L·u(θ).`],
+[/theta|θ|angle/,`θ (theta) is a joint angle, measured counter-clockwise from the +x axis (pointing right). θ1 is relative to the x axis, θ2 is relative to link 1. Units: degrees or radians (change in Settings).`],
+[/\bcos|cosine/,`cos θ is the x-part of the unit vector: cos 0° = 1, cos 90° = 0, cos 180° = −1. In FK, x = L·cos θ. Try asking “cos 60”.`],
+[/\bsin|sine/,`sin θ is the y-part of the unit vector: sin 0° = 0, sin 90° = 1. In FK, y = L·sin θ. Try asking “sin 30”.`],
+[/\bd\b|distance/,`d is the straight-line distance from the base to the target: d = √(x² + y²), the length of vector P. In IK it decides whether the target is reachable and what θ2 is.`],
+[/\bl[123]?\b|link|length/,`L is the length of a link, the rigid bar between two joints. L1 is link 1 (from the base), L2 is link 2, L3 is the gripper link.`],
+[/\bp\b|tip|end.?effector|position/,`P is the position of the arm tip (end effector) as a vector (x, y) measured from the base. FK computes P from angles, IK finds angles from P.`],
+[/joint|link/,`A joint is a motor that rotates; a link is the rigid bar between joints. Angles θ belong to joints and lengths L belong to links.`],
+[/hint|stuck|help|how.*play|control/,null],
+[/thank|thx/,`You are welcome! Keep going, you are doing great.`],
+[/^(hi|hello|hey)/,`Hello! Ask me anything about the exercise.`]
+];
+function reply(q){
+  const t=trig(q);if(t)return t;
+  const s=q.toLowerCase();
+  if(/explain.*(level|exercise|this)|this level|what.*(do|goal)/.test(s)){
+    if(mode!=='play'&&mode!=='paused')return'Start a level first, then ask me again. Or ask about any term, like L, θ or IK.';
+    const l=LES[CFG[lv].les];return `Level ${lv+1}: ${CFG[lv].n}.\nGoal: bring the tip to each target and hold for half a second.\nControls: ${CFG[lv].ctl}\nKey formula:\n${l.f}${ctx()}`;
+  }
+  if(/hint|stuck|help|how.*play|control/.test(s)){
+    if(mode!=='play'&&mode!=='paused')return'Pick a level from the menu. Each level has a short lesson, then you control the arm. Ask me about any term anytime.';
+    const cf=CFG[lv];return cf.ik?`Hint: move the mouse so the cross-hair is on the target. If it says OUT OF REACH, the target is outside the dashed circles. If the arm bends into the red zone, press SPACE to flip the elbow.${cf.dof===3?' First set the gripper angle φ with ← →.':''}`:`Hint: estimate the target direction first, then rotate until the link points at it. ${cf.ctl}`;
+  }
+  for(const[re,a]of KB)if(a&&re.test(s))return a+(/\bl[123]?\b/.test(s)?ctx():'');
+  return 'I am not sure about that. Try: “what is L”, “cos 0”, “what is θ”, “what is IK”, “elbow”, “reach”, or “explain this level”.';
+}
+goMenu();loop();
+if('serviceWorker' in navigator&&location.protocol.startsWith('http')){navigator.serviceWorker.register('sw.js').catch(()=>{})}
+</script>
+</body>
+</html>
